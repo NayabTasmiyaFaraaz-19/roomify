@@ -1,0 +1,27 @@
+# Python environments and bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Local secrets and Streamlit credentials
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Local databases, uploads, generated files, and reports
+*.db
+*.sqlite
+*.sqlite3
+data/
+uploads/
+generated/
+reports/
+
+# Tooling and OS files
+.pytest_cache/
+.pytest-tmp/
+.ruff_cache/
+.DS_Store
+Thumbs.db

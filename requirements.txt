@@ -1,0 +1,13 @@
+# Core stack proposed in the SRS.
+streamlit
+Pillow
+requests
+python-dotenv
+SQLAlchemy
+reportlab
+
+# Gemini vision analysis provider (keep below the next breaking major release).
+google-genai>=2.33,<3.0
+
+# Development dependency for the SRS testing phase.
+pytest
