@@ -5,7 +5,18 @@ import hashlib
 import streamlit as st
 
 from roomify_ai.config import settings
+from roomify_ai.models import (
+    BudgetAllocation,
+    DesignBrief,
+    DesignConcept,
+    DesignConceptBatch,
+    DesignRecommendations,
+    PaletteColor,
+    RecommendationItem,
+    RoomAnalysis,
+)
 from roomify_ai.providers import GeminiVisionProvider
+from roomify_ai.providers import HuggingFaceSpaceImageProvider
 from roomify_ai.services import (
     ImageSaveError,
     ImageUploadError,
@@ -14,12 +25,93 @@ from roomify_ai.services import (
     analyze_room,
     delete_room_image,
     create_design_brief,
+    generate_design_concepts,
+    list_saved_designs,
     process_room_image,
     save_design,
     DesignHistoryError,
 )
 from roomify_ai.storage import ImageStorageError
 from roomify_ai.ui.messages import show_phase_notice
+
+
+def _restore_history_entry(design) -> None:
+    """Restore a saved photo, preferences, text guidance, and image variations to this session."""
+    payload = design.payload
+    preferences = payload.get("preferences", {})
+    for key in (
+        "room_analysis",
+        "design_brief",
+        "recommendations",
+        "room_redesigns",
+        "design_concept",
+        "gemini_analysis_consent",
+        "huggingface_image_consent",
+    ):
+        st.session_state.pop(key, None)
+    display_name = payload.get("display_name") or "saved-room.png"
+    if "." not in display_name:
+        extension = ".jpg" if design.photo_mime_type == "image/jpeg" else ".png"
+        display_name += extension
+    room_upload = process_room_image(display_name, design.photo_bytes)
+    st.session_state["room_upload"] = room_upload
+    st.session_state["draft_preferences"] = preferences
+    st.session_state.pop("room_photo_upload", None)
+
+    brief = payload.get("design_brief")
+    if brief:
+        for key in ("palette", "furniture", "lighting", "finishes_and_decor", "limitations"):
+            brief[key] = tuple(brief.get(key, ()))
+        st.session_state["design_brief"] = {
+            "upload_id": room_upload.upload_id,
+            "preferences": preferences.copy(),
+            "result": DesignBrief(**brief),
+        }
+
+    analysis = payload.get("room_analysis")
+    if analysis:
+        for key in ("visible_objects", "style_observations", "caveats"):
+            analysis[key] = tuple(analysis.get(key, ()))
+        st.session_state["room_analysis"] = {
+            "upload_id": room_upload.upload_id,
+            "result": RoomAnalysis(**analysis),
+        }
+
+    recommendations = payload.get("recommendations")
+    if recommendations:
+        result = DesignRecommendations(
+            items=tuple(RecommendationItem(**item) for item in recommendations.get("items", ())),
+            palette=tuple(PaletteColor(**color) for color in recommendations.get("palette", ())),
+            space_guidance=tuple(recommendations.get("space_guidance", ())),
+            budget_allocations=tuple(
+                BudgetAllocation(**allocation)
+                for allocation in recommendations.get("budget_allocations", ())
+            ),
+            budget=recommendations.get("budget", design.budget),
+            currency=recommendations.get("currency", design.currency),
+            assumptions=tuple(recommendations.get("assumptions", ())),
+        )
+        st.session_state["recommendations"] = {
+            "upload_id": room_upload.upload_id,
+            "preferences": preferences.copy(),
+            "result": result,
+        }
+
+    if design.generated_images:
+        concepts = tuple(
+            DesignConcept(
+                image_bytes=image.image_bytes,
+                content_type=image.mime_type,
+                provider="Hugging Face Spaces",
+                model=image.model,
+            )
+            for image in design.generated_images
+        )
+        st.session_state["room_redesigns"] = {
+            "upload_id": room_upload.upload_id,
+            "preferences": preferences.copy(),
+            "result": DesignConceptBatch(concepts=concepts, errors=()),
+        }
 
 
 show_phase_notice()
@@ -32,6 +124,33 @@ st.info(
     "Use the remove button below to delete the saved files. If you close the app first, remove them manually from data/uploads.",
     title="Local photo handling",
 )
+
+if st.session_state.get("room_upload") is None:
+    try:
+        saved_designs = list_saved_designs()
+    except DesignHistoryError as exc:
+        st.warning(str(exc), title="Saved designs could not be checked")
+    else:
+        if saved_designs:
+            with st.expander("Continue a saved design"):
+                design_by_id = {design.design_id: design for design in saved_designs}
+                selected_design_id = st.selectbox(
+                    "Choose a design from local history",
+                    options=list(design_by_id),
+                    format_func=lambda design_id: (
+                        f"{design_by_id[design_id].title} · "
+                        f"{design_by_id[design_id].created_at.strftime('%Y-%m-%d %H:%M')}"
+                    ),
+                    key="resume_history_choice",
+                )
+                if st.button("Continue this design", key="resume_saved_design"):
+                    try:
+                        _restore_history_entry(design_by_id[selected_design_id])
+                    except (ImageUploadError, ImageSaveError) as exc:
+                        st.error(str(exc), title="Saved design could not be reopened")
+                    else:
+                        st.success("Saved photo, preferences, text results, and any variations are restored.")
+                        st.rerun()
 
 uploaded_file = st.file_uploader(
     "Choose a room photo (JPG, JPEG, or PNG)",
@@ -71,11 +190,13 @@ if uploaded_file is not None:
                 st.session_state["room_upload"] = new_image
                 st.session_state.pop("room_analysis", None)
                 st.session_state.pop("design_concept", None)
+                st.session_state.pop("room_redesigns", None)
                 st.session_state.pop("design_brief", None)
                 st.session_state.pop("recommendations", None)
                 st.session_state.pop("gemini_analysis_consent", None)
                 st.session_state.pop("gemini_image_consent_1", None)
                 st.session_state.pop("gemini_image_consent_2", None)
+                st.session_state.pop("huggingface_image_consent", None)
                 saved_image = new_image
                 if previous_image is not None:
                     try:
@@ -91,7 +212,7 @@ if uploaded_file is not None:
 
 saved_image = st.session_state.get("room_upload")
 if saved_image is not None:
-    is_selected_image = saved_image.content_sha256 == selected_hash
+    is_selected_image = uploaded_file is not None and saved_image.content_sha256 == selected_hash
     heading = "Validated room photo" if is_selected_image else "Previously validated room photo"
     with st.container(border=True):
         st.subheader(heading)
@@ -121,36 +242,44 @@ if saved_image is not None:
                 del st.session_state["room_upload"]
                 st.session_state.pop("room_analysis", None)
                 st.session_state.pop("design_concept", None)
+                st.session_state.pop("room_redesigns", None)
                 st.session_state.pop("design_brief", None)
                 st.session_state.pop("recommendations", None)
                 st.session_state.pop("gemini_analysis_consent", None)
                 st.session_state.pop("gemini_image_consent_1", None)
                 st.session_state.pop("gemini_image_consent_2", None)
+                st.session_state.pop("huggingface_image_consent", None)
                 saved_image = None
                 st.success("The original and prepared local photo files were removed.")
 
 st.divider()
+theme_options = ["Modern", "Scandinavian", "Futuristic"]
+stored_theme = st.session_state.get("draft_preferences", {}).get("theme", "Modern")
+theme_index = theme_options.index(stored_theme) if stored_theme in theme_options else 0
 with st.form("design_preferences"):
     st.subheader("Design preferences")
     room_notes = st.text_area(
         "Optional room observations",
+        value=st.session_state.get("draft_preferences", {}).get("room_notes", ""),
         max_chars=1000,
         help="Describe the room or visible objects yourself. If you choose Gemini analysis, these notes are sent with the prepared photo.",
     )
     theme = st.selectbox(
         "Interior theme",
-        options=["Modern", "Scandinavian", "Futuristic"],
+        options=theme_options,
+        index=theme_index,
         help="These are examples named in the SRS; the final supported list is still to be confirmed.",
     )
     budget = st.number_input(
         "Approximate budget (INR)",
         min_value=0,
-        value=0,
+        value=int(st.session_state.get("draft_preferences", {}).get("budget", 0)),
         step=1000,
         help="Enter an approximate budget. Any future estimate will be indicative.",
     )
     prompt = st.text_area(
         "Optional design instructions",
+        value=st.session_state.get("draft_preferences", {}).get("prompt", ""),
         max_chars=1000,
         help="Optional instructions for the redesign, up to 1,000 characters.",
     )
@@ -166,18 +295,19 @@ if submitted:
     }
     if st.session_state.get("draft_preferences") != new_preferences:
         st.session_state.pop("design_concept", None)
+        st.session_state.pop("room_redesigns", None)
         st.session_state.pop("design_brief", None)
         st.session_state.pop("recommendations", None)
         st.session_state.pop("gemini_analysis_consent", None)
         st.session_state.pop("gemini_image_consent_1", None)
         st.session_state.pop("gemini_image_consent_2", None)
+        st.session_state.pop("huggingface_image_consent", None)
     st.session_state["draft_preferences"] = new_preferences
     st.success("Room notes and draft preferences are held in this browser session only.")
 
 draft_preferences = st.session_state.get("draft_preferences")
 saved_image = st.session_state.get("room_upload")
-is_selected_image = saved_image is not None and saved_image.content_sha256 == selected_hash
-if is_selected_image and draft_preferences is not None:
+if saved_image is not None and draft_preferences is not None:
     st.divider()
     st.subheader("Room analysis")
     if settings.gemini_api_key is None:
@@ -310,12 +440,100 @@ if is_selected_image and draft_preferences is not None:
             st.write(brief.user_instructions)
         st.caption(" · ".join(brief.limitations))
 
+    st.divider()
+    st.subheader("AI redesign images and variations")
+    st.info(
+        "This uses the public PrunaAI P-Image-OSS demo on Hugging Face ZeroGPU. It has a small shared free quota; "
+        "when that quota is busy or exhausted, generation stops and no paid fallback is used. The photo and design "
+        "prompt are sent over the internet to this hosted service. The demo processes uploaded files on its server; "
+        "we have not verified how long the host keeps uploaded files. Avoid photos you consider private. "
+        "[Open the model Space](https://huggingface.co/spaces/PrunaAI/P-Image-OSS) · "
+        "[See free quota details](https://huggingface.co/docs/hub/spaces-zerogpu).",
+        title="Free hosted image generation",
+    )
+    image_consent = st.checkbox(
+        "I agree to send this room photo and design prompt to the Hugging Face image service for generation.",
+        key="huggingface_image_consent",
+    )
+    variation_count = st.select_slider(
+        "Number of image variations",
+        options=[1, 2],
+        value=1,
+        help="Each variation uses a different seed and uses more of the shared free quota.",
+        key="room_redesign_count",
+    )
+    if st.button(
+        "Generate free redesign image(s)",
+        type="primary",
+        icon=":material/auto_awesome:",
+        disabled=not image_consent,
+        key="generate_hosted_room_redesigns",
+    ):
+        current_analysis = st.session_state.get("room_analysis")
+        analysis_for_prompt = None
+        if current_analysis and current_analysis.get("upload_id") == saved_image.upload_id:
+            analysis_for_prompt = current_analysis["result"]
+        provider = HuggingFaceSpaceImageProvider(timeout_seconds=300)
+        with st.spinner(
+            "The free image service is preparing your redesign. This can take a few minutes…"
+        ):
+            batch = generate_design_concepts(
+                provider,
+                count=variation_count,
+                image_bytes=saved_image.preview_bytes,
+                mime_type=saved_image.content_type,
+                theme=draft_preferences["theme"],
+                budget=draft_preferences["budget"],
+                currency=draft_preferences["currency"],
+                room_notes=draft_preferences["room_notes"],
+                design_instructions=draft_preferences["prompt"],
+                room_analysis=analysis_for_prompt,
+            )
+        st.session_state["room_redesigns"] = {
+            "upload_id": saved_image.upload_id,
+            "preferences": draft_preferences.copy(),
+            "result": batch,
+        }
+        if batch.concepts:
+            st.success(f"Created {len(batch.concepts)} image variation(s).")
+        for error in batch.errors:
+            st.warning(error)
+
+    saved_redesigns = st.session_state.get("room_redesigns")
+    if (
+        saved_redesigns
+        and saved_redesigns.get("upload_id") == saved_image.upload_id
+        and saved_redesigns.get("preferences") == draft_preferences
+    ):
+        batch = saved_redesigns["result"]
+        if batch.concepts:
+            columns = st.columns(len(batch.concepts))
+            for index, (column, concept) in enumerate(zip(columns, batch.concepts), start=1):
+                with column:
+                    st.image(
+                        concept.image_bytes,
+                        caption=f"Variation {index} · {concept.model}",
+                        alt=f"AI generated room redesign variation {index}",
+                        width="stretch",
+                    )
+                    st.download_button(
+                        f"Download variation {index}",
+                        data=concept.image_bytes,
+                        file_name=f"roomify_variation_{index}.png",
+                        mime=concept.content_type,
+                        key=f"download_room_redesign_{index}",
+                    )
+            st.caption(
+                "Images are visual concepts and may alter room details. Choose Save design to history below to keep them locally. "
+                "They are not architectural plans or verified product previews."
+            )
+
 if saved_image is not None and draft_preferences is not None:
     st.divider()
     st.subheader("Save this design")
     st.info(
-        "Saving stores a copy of the prepared room preview, your preferences, and any current analysis or text results "
-        "in this project’s local SQLite database. Nothing is sent to an AI provider. Delete the saved entry from History when you no longer need it.",
+        "Saving stores the room photo, preferences, local text results, and any current generated variations in this project’s SQLite history. "
+        "If you saved before generating images, save again to create a history entry that includes them.",
         title="Local design history",
     )
     if st.button("Save design to history", icon=":material/bookmark_add:", key="save_design_history"):
@@ -339,6 +557,14 @@ if saved_image is not None and draft_preferences is not None:
             and stored_recommendations.get("preferences") == draft_preferences
         ):
             recommendations_for_history = stored_recommendations["result"]
+        stored_redesigns = st.session_state.get("room_redesigns")
+        images_for_history = ()
+        if (
+            stored_redesigns
+            and stored_redesigns.get("upload_id") == saved_image.upload_id
+            and stored_redesigns.get("preferences") == draft_preferences
+        ):
+            images_for_history = stored_redesigns["result"].concepts
         try:
             design_id = save_design(
                 room_upload=saved_image,
@@ -346,10 +572,19 @@ if saved_image is not None and draft_preferences is not None:
                 room_analysis=analysis_for_history,
                 design_brief=brief_for_history,
                 recommendations=recommendations_for_history,
+                generated_images=images_for_history,
             )
         except DesignHistoryError as exc:
             st.error(str(exc), title="Design could not be saved")
         else:
-            st.success(f"Design saved to local history (ID: {design_id}). Open History to review it.")
+            saved_image_count = len(images_for_history)
+            details = (
+                f" with {saved_image_count} generated image variation(s)"
+                if saved_image_count
+                else ""
+            )
+            st.success(
+                f"Design saved to local history{details} (ID: {design_id}). Open History to compare it."
+            )
 
 st.caption("INR is the SRS's initial currency assumption; confirm the final currency choices later.")

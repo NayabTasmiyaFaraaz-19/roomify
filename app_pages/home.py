@@ -29,11 +29,11 @@ with step2:
 with step3:
     with st.container(border=True):
         st.subheader("3. Review a concept")
-        st.write("Review a local text concept and practical suggestions.")
+        st.write("Review the local text concept and optional generated image variations.")
 
 st.info(
-    "Photo validation and consent-gated Gemini room analysis are available. A local text concept is available without an image-generation charge. "
-    "Gemini image generation is disabled. Persistent design history and local PDF reports are available for saved designs; detailed price estimates remain under development.",
+    "Photo validation, consent-gated Gemini room analysis, and a local text concept are available. Optional redesign images use a free hosted model with a small shared quota; no paid image fallback is used. "
+    "Saved history and local PDF reports are available; detailed price estimates remain under development.",
     title="Development status",
 )
 st.caption(

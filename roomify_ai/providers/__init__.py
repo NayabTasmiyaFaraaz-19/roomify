@@ -9,6 +9,7 @@ from .vision import (
 )
 from .image import (
     GeminiImageGenerationProvider,
+    HuggingFaceSpaceImageProvider,
     ImageGenerationProvider,
     ImageProviderError,
     ImageProviderTimeout,
@@ -22,6 +23,7 @@ __all__ = [
     "VisionProviderTimeout",
     "VisionProviderUnavailable",
     "GeminiImageGenerationProvider",
+    "HuggingFaceSpaceImageProvider",
     "ImageGenerationProvider",
     "ImageProviderError",
     "ImageProviderTimeout",

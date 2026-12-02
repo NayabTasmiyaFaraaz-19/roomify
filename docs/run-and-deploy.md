@@ -28,13 +28,14 @@ Keep the PowerShell window open while using Roomify AI. Press `Ctrl+C` in that w
 
 1. On **New design**, choose a JPG or PNG, then choose **Validate and save photo**.
 2. Enter room notes, theme, budget, and optional instructions. Choose **Save draft preferences**.
-3. Optionally use Gemini room analysis after reviewing the disclosure and checking your account's current pricing and limits. This is the only active AI-provider action; image generation is disabled.
+3. Optionally use Gemini room analysis after reviewing the disclosure and checking your account's current pricing and limits.
 4. Choose **Create free text concept** for local theme-based text guidance.
-5. Open **Recommendations and budget**, then choose **Create local recommendations**. Budget allocations are examples, not item prices or an estimate.
-6. Return to **New design** and choose **Save design to history**. This stores a copy of the prepared photo and available results in `data/roomify_history.sqlite3`.
-7. Review or delete entries in **History**. To download a PDF, open **Report**, select a saved design, choose **Prepare PDF report**, then choose **Download PDF report**.
+5. Optionally request image variations from the free public Hugging Face Space on the New design page. Review the photo-transfer disclosure first. The shared anonymous quota is limited; when unavailable, generation stops without a paid fallback. The Space's retention of uploaded files is not verified, so do not send private photos.
+6. Open **Recommendations and budget**, then choose **Create local recommendations**. Budget allocations are examples, not item prices or an estimate.
+7. Return to **New design** and choose **Save design to history** after generating images. This stores a copy of the prepared photo, preferences, local text results, and generated image variations in `data/roomify_history.sqlite3`.
+8. Review or delete entries in **History**. To download a PDF, open **Report**, select a saved design, choose **Prepare PDF report**, then choose **Download PDF report**.
 
-The free text concept, recommendations, local database actions, and PDF generation make no provider calls. Saving a history entry requires your explicit click. The Gemini room-analysis feature sends its prepared photo and room notes to Google only after consent; account usage terms, pricing, quotas, and availability can change.
+The free text concept, recommendations, local database actions, and PDF generation make no provider calls. Saving a history entry requires your explicit click. Gemini room analysis and hosted image generation each require separate consent. Gemini sends its prepared photo and room notes to Google; image generation sends the prepared photo and design prompt to the Hugging Face Space. Provider quotas and availability can change.
 
 ## Local data and privacy
 

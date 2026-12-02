@@ -58,6 +58,8 @@ else:
                 )
                 if payload.get(key)
             ]
+            if design.generated_images:
+                available_sections.append("generated images (view in History; not included in this PDF)")
             st.write("Included saved content: " + (", ".join(available_sections) or "photo and preferences only"))
 
         if st.button("Prepare PDF report", type="primary", icon=":material/picture_as_pdf:"):

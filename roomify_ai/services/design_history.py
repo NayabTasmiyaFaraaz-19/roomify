@@ -32,6 +32,7 @@ def save_design(
     room_analysis: Any = None,
     design_brief: Any = None,
     recommendations: Any = None,
+    generated_images: tuple[Any, ...] = (),
 ) -> str:
     """Save a snapshot and a copy of its prepared photo to the local SQLite database."""
     theme = str(preferences.get("theme", "Design"))
@@ -54,6 +55,14 @@ def save_design(
             photo_bytes=room_upload.preview_bytes,
             photo_mime_type=room_upload.content_type,
             payload=payload,
+            generated_images=tuple(
+                {
+                    "image_bytes": image.image_bytes,
+                    "mime_type": image.content_type,
+                    "model": image.model,
+                }
+                for image in generated_images
+            ),
         )
     except HistoryRepositoryError as exc:
         raise DesignHistoryError(str(exc)) from exc

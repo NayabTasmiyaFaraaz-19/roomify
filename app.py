@@ -19,7 +19,7 @@ pages = {
             "app_pages/new_design.py",
             title="New design",
             icon=":material/add_photo_alternate:",
-            help="Validate a room photo, save preferences, optionally analyze the room, and create a local text concept.",
+            help="Validate a room photo, save preferences, optionally analyze the room, and create local text or free hosted image concepts.",
         ),
         st.Page(
             "app_pages/processing.py",
@@ -31,7 +31,7 @@ pages = {
             "app_pages/results.py",
             title="Comparison",
             icon=":material/compare:",
-            help="View the saved room photo beside the current local text concept; no redesigned image is generated.",
+            help="Compare the room photo with text guidance and any generated redesign image variations.",
         ),
         st.Page(
             "app_pages/recommendations.py",

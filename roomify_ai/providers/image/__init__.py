@@ -7,6 +7,7 @@ from .base import (
     ImageProviderUnavailable,
 )
 from .gemini import GeminiImageGenerationProvider
+from .huggingface_space import HuggingFaceSpaceImageProvider
 
 __all__ = [
     "ImageGenerationProvider",
@@ -14,4 +15,5 @@ __all__ = [
     "ImageProviderTimeout",
     "ImageProviderUnavailable",
     "GeminiImageGenerationProvider",
+    "HuggingFaceSpaceImageProvider",
 ]

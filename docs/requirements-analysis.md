@@ -49,7 +49,7 @@ The SRS identifies the following proposed targets and controls. Numerical target
 
 The SRS recommends Python 3.x and Streamlit for a modular-monolith prototype; Pillow for safe image handling; `requests` for provider HTTP calls where SDKs are not chosen; `python-dotenv` for local configuration; SQLAlchemy with SQLite for prototype persistence; ReportLab for PDFs; and pytest for unit/service testing. Gemini is selected for both vision analysis and image editing/generation, using the `google-genai` SDK. The image-generation model currently has no free tier and requires a separate in-app consent action that explains possible charges. A text-generation provider remains to be selected. Git is the version-control tool; Streamlit AppTest is an optional UI testing tool.
 
-The current `requirements.txt` contains the proposed Python packages plus the `google-genai` SDK for optional room analysis. The first release calls service functions directly from Streamlit; the SRS REST endpoints are future logical contracts, not a requirement to build a separate API server for the MVP. Paid image generation is disabled at the user's request; the local text concept does not use an AI provider.
+The current `requirements.txt` contains the proposed Python packages plus the `google-genai` SDK for optional room analysis. The first release calls service functions directly from Streamlit; the SRS REST endpoints are future logical contracts, not a requirement to build a separate API server for the MVP. Paid image generation remains disabled. A separate free public Hugging Face Space can generate image variations after explicit consent; the local text concept does not use an AI provider.
 
 ## Constraints and limitations from the SRS
 

@@ -15,7 +15,7 @@ from roomify_ai.ui.messages import show_phase_notice
 show_phase_notice()
 st.title("Design history")
 st.write("Saved designs are stored only in this project's local SQLite database.")
-st.caption("The photo copy, preferences, and any saved text results stay on this computer until you delete the entry.")
+st.caption("Saved photo copies, generated images, preferences, and text results stay on this computer until you delete the entry.")
 
 try:
     designs = list_saved_designs()
@@ -74,6 +74,34 @@ else:
                     colors = recommendations.get("palette", [])
                     if colors:
                         st.caption("Palette HEX: " + " · ".join(color.get("hex_value", "") for color in colors))
+
+            if design.generated_images:
+                st.markdown("**Saved before-and-after comparison**")
+                comparison_columns = st.columns(len(design.generated_images) + 1)
+                with comparison_columns[0]:
+                    st.image(
+                        design.photo_bytes,
+                        caption="Before · original room",
+                        alt="Original room image saved with this design",
+                        width="stretch",
+                    )
+                for image, column in zip(design.generated_images, comparison_columns[1:]):
+                    with column:
+                        st.image(
+                            image.image_bytes,
+                            caption=f"After · variation {image.variation_number}",
+                            alt=f"Saved generated redesign variation {image.variation_number}",
+                            width="stretch",
+                        )
+                        st.download_button(
+                            f"Download variation {image.variation_number}",
+                            data=image.image_bytes,
+                            file_name=f"roomify_{design.design_id[:8]}_variation_{image.variation_number}.png",
+                            mime=image.mime_type,
+                            key=f"history_download_{design.design_id}_{image.variation_number}",
+                        )
+            else:
+                st.caption("This history entry has no generated image saved. Generate a redesign and save the design again to add variations.")
 
             confirm_key = f"confirm_delete_{design.design_id}"
             if st.checkbox("Confirm deletion of this saved design", key=confirm_key):
