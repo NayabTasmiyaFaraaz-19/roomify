@@ -30,7 +30,7 @@ Keep the PowerShell window open while using Roomify AI. Press `Ctrl+C` in that w
 2. Enter room notes, theme, budget, and optional instructions. Choose **Save draft preferences**.
 3. Optionally use Gemini room analysis after reviewing the disclosure and checking your account's current pricing and limits.
 4. Choose **Create free text concept** for local theme-based text guidance.
-5. Optionally request image variations from the free public Hugging Face Space on the New design page. Review the photo-transfer disclosure first. The shared anonymous quota is limited; when unavailable, generation stops without a paid fallback. The Space's retention of uploaded files is not verified, so do not send private photos.
+5. Optionally request image variations from the free public Qwen Image 2.1 Space on the New design page. Review the photo-transfer disclosure first. The shared anonymous quota is limited; when unavailable, generation stops without a paid fallback. The Space's project notes say cached files expire after 24 hours; do not send private photos.
 6. Open **Recommendations and budget**, then choose **Create local recommendations**. Budget allocations are examples, not item prices or an estimate.
 7. Return to **New design** and choose **Save design to history** after generating images. This stores a copy of the prepared photo, preferences, local text results, and generated image variations in `data/roomify_history.sqlite3`.
 8. Review or delete entries in **History**. To download a PDF, open **Report**, select a saved design, choose **Prepare PDF report**, then choose **Download PDF report**.

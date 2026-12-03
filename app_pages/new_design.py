@@ -443,11 +443,11 @@ if saved_image is not None and draft_preferences is not None:
     st.divider()
     st.subheader("AI redesign images and variations")
     st.info(
-        "This uses the public PrunaAI P-Image-OSS demo on Hugging Face ZeroGPU. It has a small shared free quota; "
+        "This uses the public Qwen Image 2.1 Studio on Hugging Face ZeroGPU. It has a small shared free quota; "
         "when that quota is busy or exhausted, generation stops and no paid fallback is used. The photo and design "
-        "prompt are sent over the internet to this hosted service. The demo processes uploaded files on its server; "
-        "we have not verified how long the host keeps uploaded files. Avoid photos you consider private. "
-        "[Open the model Space](https://huggingface.co/spaces/PrunaAI/P-Image-OSS) · "
+        "prompt are sent over the internet to this hosted service. Its project notes say uploaded and generated files "
+        "are temporary and cached files expire after 24 hours. Avoid photos you consider private. "
+        "[Open the model Space](https://huggingface.co/spaces/devalenya/qwen-image-2-1-studio) · "
         "[See free quota details](https://huggingface.co/docs/hub/spaces-zerogpu).",
         title="Free hosted image generation",
     )

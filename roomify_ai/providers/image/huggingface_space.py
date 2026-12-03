@@ -7,13 +7,17 @@ import hashlib
 import json
 import secrets
 from typing import Any
+from urllib.parse import quote, urljoin, urlsplit
+from io import BytesIO
 
 import requests
+from PIL import Image
 
 from .base import ImageProviderError, ImageProviderTimeout, ImageProviderUnavailable
 
 
-SPACE_URL = "https://prunaai-p-image-oss.hf.space"
+SPACE_URL = "https://devalenya-qwen-image-2-1-studio.hf.space"
+SPACE_HOST = "devalenya-qwen-image-2-1-studio.hf.space"
 MAX_RESPONSE_BYTES = 12 * 1024 * 1024
 
 
@@ -21,7 +25,7 @@ class HuggingFaceSpaceImageProvider:
     """Generate a room redesign through the public, shared ZeroGPU Space."""
 
     name = "Hugging Face Spaces"
-    model = "PrunaAI/P-Image-OSS"
+    model = "Qwen Image 2.1 GGUF Studio"
 
     def __init__(self, *, timeout_seconds: int = 300) -> None:
         self.timeout_seconds = timeout_seconds
@@ -98,27 +102,26 @@ class HuggingFaceSpaceImageProvider:
 
         source_path = self._upload(image_bytes, mime_type)
         seed = secrets.randbelow(2**31 - 1)
-        # The public Space's documented /edit API accepts one source, an edit
-        # instruction, seven optional reference images, resolution, prompt
-        # upsampling, seed, and a randomize flag.
+        with Image.open(BytesIO(image_bytes)) as room_photo:
+            width, height = room_photo.size
+        aspect_ratio = self._choose_aspect_ratio(width, height)
+        # The public Space's /generate API uses the "Edit an image" mode and a
+        # Gradio FileData reference. Twenty steps are a quicker preview setting.
         payload = {
-            "source": source_path,
-            "instruction": prompt,
-            "ref2": None,
-            "ref3": None,
-            "ref4": None,
-            "ref5": None,
-            "ref6": None,
-            "ref7": None,
-            "ref8": None,
-            "resolution": "4 MP",
-            "upsample": True,
+            "prompt": prompt,
+            "mode": "Edit an image",
+            "reference": {
+                "path": source_path,
+                "meta": {"_type": "gradio.FileData"},
+            },
+            "aspect_ratio": aspect_ratio,
+            "steps": 20,
             "seed": seed,
-            "randomize": False,
+            "randomize_seed": False,
         }
         try:
             started = self._session.post(
-                f"{SPACE_URL}/gradio_api/call/v2/edit",
+                f"{SPACE_URL}/gradio_api/call/v2/generate",
                 json=payload,
                 timeout=(15, 60),
             )
@@ -128,7 +131,7 @@ class HuggingFaceSpaceImageProvider:
                 raise ImageProviderUnavailable("The free image service did not accept the request.")
 
             with self._session.get(
-                f"{SPACE_URL}/gradio_api/call/edit/{event_id}",
+                f"{SPACE_URL}/gradio_api/call/generate/{event_id}",
                 stream=True,
                 timeout=(15, self.timeout_seconds),
             ) as events:
@@ -161,15 +164,54 @@ class HuggingFaceSpaceImageProvider:
         raise ImageProviderUnavailable("The free image service ended before returning an image.")
 
     @staticmethod
-    def _extract_image(data: Any) -> bytes:
+    def _choose_aspect_ratio(width: int, height: int) -> str:
+        """Choose the closest supported ratio so the edited room is not squared by default."""
+        ratio = width / height
+        if ratio >= 1.4:
+            return "Landscape · 16:9"
+        if ratio > 1.05:
+            return "Landscape · 4:3"
+        if ratio <= 0.7:
+            return "Portrait · 9:16"
+        if ratio < 0.95:
+            return "Portrait · 3:4"
+        return "Square · 1:1"
+
+    def _extract_image(self, data: Any) -> bytes:
         """Decode the image data returned by the Space's public API."""
         result = data[0] if isinstance(data, list) and data else data
-        if isinstance(result, dict):
-            image_uri = result.get("image_data")
-            if isinstance(image_uri, str) and "," in image_uri:
-                encoded = image_uri.partition(",")[2]
-                image = base64.b64decode(encoded, validate=True)
-                if not image or len(image) > MAX_RESPONSE_BYTES:
+        if not isinstance(result, dict):
+            raise ImageProviderUnavailable("The free image service did not return a usable image.")
+
+        image_uri = result.get("image_data")
+        if isinstance(image_uri, str) and "," in image_uri:
+            image = base64.b64decode(image_uri.partition(",")[2], validate=True)
+            if not image or len(image) > MAX_RESPONSE_BYTES:
+                raise ImageProviderUnavailable("The generated image exceeded the allowed size.")
+            return image
+
+        file_url = result.get("url")
+        if isinstance(file_url, str):
+            parsed = urlsplit(file_url)
+            if parsed.netloc and parsed.netloc != SPACE_HOST:
+                raise ImageProviderUnavailable("The free image service returned an unexpected file location.")
+            download_url = urljoin(SPACE_URL, file_url)
+        else:
+            file_path = result.get("path")
+            if not isinstance(file_path, str) or not file_path:
+                raise ImageProviderUnavailable("The free image service did not return an image file.")
+            download_url = f"{SPACE_URL}/gradio_api/file={quote(file_path, safe='/')}"
+
+        with self._session.get(download_url, stream=True, timeout=(15, 60)) as response:
+            self._check_response(response)
+            content_length = response.headers.get("Content-Length")
+            if content_length and int(content_length) > MAX_RESPONSE_BYTES:
+                raise ImageProviderUnavailable("The generated image exceeded the allowed size.")
+            chunks = bytearray()
+            for chunk in response.iter_content(chunk_size=64 * 1024):
+                chunks.extend(chunk)
+                if len(chunks) > MAX_RESPONSE_BYTES:
                     raise ImageProviderUnavailable("The generated image exceeded the allowed size.")
-                return image
+        if chunks:
+            return bytes(chunks)
         raise ImageProviderUnavailable("The free image service did not return a usable image.")
